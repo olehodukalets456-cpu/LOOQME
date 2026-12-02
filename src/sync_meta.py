@@ -12,14 +12,14 @@ from zoneinfo import ZoneInfo
 
 import gspread
 import requests
-import google.auth
+from google.oauth2.service_account import Credentials
 
 LOG = logging.getLogger("looqme")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 META_TOKEN = os.environ["META_ACCESS_TOKEN"]
 SHEET_ID = os.environ["GOOGLE_SHEET_ID"]
-# Google credentials arrive via GitHub OIDC -> Workload Identity Federation (ADC).
+CREDENTIALS_JSON = os.environ["GOOGLE_CREDENTIALS_JSON"]
 ACCOUNT_ID = "112735379517842"
 API_VERSION = os.getenv("META_API_VERSION", "v27.0")
 EXPECTED_CURRENCY = os.getenv("META_EXPECTED_CURRENCY", "USD")
@@ -241,9 +241,8 @@ class Meta:
 
 class Sheets:
     def __init__(self):
-        # google-github-actions/auth provides short-lived federated credentials.
-        # No downloadable service-account JSON key is required.
-        creds, _ = google.auth.default(
+        creds = Credentials.from_service_account_info(
+            json.loads(CREDENTIALS_JSON),
             scopes=["https://www.googleapis.com/auth/spreadsheets"],
         )
         self.book = gspread.authorize(creds).open_by_key(SHEET_ID)
