@@ -322,7 +322,7 @@ class Sheets:
             for granularity, suffix in (("day", "Дні"), ("month", "Місяці")):
                 data = build_period_rows(rows, direction, granularity, complete_through)
                 title = direction + " · " + suffix
-                self.rewrite(title, 7, 23, data, "USER_ENTERED")
+                self.rewrite(title, 7, 23, data, "RAW")
                 LOG.info("Updated %s with %d periods", title, len(data))
 
     def write_creatives(self, rows: list[dict]):
