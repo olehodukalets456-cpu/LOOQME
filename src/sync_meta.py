@@ -308,8 +308,12 @@ class Sheets:
                     s["trial_starts"], s["purchases"], follows,
                     safe_div(links, s["impressions"]), safe_div(spend, links),
                     safe_div(spend, lead), safe_div(spend, follows),
-                ])
-            self.rewrite(direction, 22, 15, output, "USER_ENTERED")
+                ] + (
+                    ["Форма" if "форма" in s["campaign_name"].lower() else "Сайт"]
+                    if direction == "Reports" else []
+                ))
+            self.rewrite(direction, 22, 16 if direction == "Reports" else 15,
+                         output, "USER_ENTERED")
             LOG.info("Updated campaign breakdown %s (%s rows)", direction, len(output))
 
     def write_creatives(self, rows: list[dict]):
@@ -462,6 +466,12 @@ def run():
     sheets.write_raw(merged)
     sheets.write_campaigns(merged)
     sheets.write_creatives(merged)
+    updated_at = datetime.now(KIEV).strftime("%d.%m.%Y %H:%M")
+    sheets.worksheet("Огляд").update(
+        range_name="A20",
+        values=[["Meta Ads: оновлено %s | Google Ads: другий етап | CRM: не підключено" % updated_at]],
+        value_input_option="RAW",
+    )
     LOG.info("Success: %s historical Meta rows, %s new/updated", len(merged), len(fresh))
 
 if __name__ == "__main__":
