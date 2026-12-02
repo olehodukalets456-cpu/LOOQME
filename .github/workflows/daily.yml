@@ -5,6 +5,11 @@ on:
     - cron: "0 9 * * *"
       timezone: "Europe/Kyiv"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "trigger/manual-sync.txt"
 
 permissions:
   contents: read
