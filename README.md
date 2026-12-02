@@ -35,7 +35,11 @@ Then go to **Actions → LOOQME Meta Ads daily sync → Run workflow**. If valid
 
 - `raw_meta`: daily historical rows keyed by date + ad ID, with 35-day incremental attribution refresh.
 - `Креативи` plus independent `Креативи · LOOQME Hub`, `Креативи · GetBuzz`, `Креативи · Reports`, `Креативи · THINK`.
-- Campaign breakdowns on each direction tab. Funnel steps and conversions on direction tabs are spreadsheet formulas.
+- Separate **daily and monthly** breakdowns for each direction: `LOOQME Hub · Дні/Місяці`, `GetBuzz · Дні/Місяці`, `Reports · Дні/Місяці`, `THINK · Дні/Місяці`. 8 independent views; the existing direction tabs are summaries and contain the funnel and campaign breakdown.
+- Daily periods contain all complete calendar days from 2026-11-01 through **yesterday** (most recent first), avoiding an incomplete today at the 09:00 run. Monthly rows aggregate those same daily ad facts; current month is month-to-date through yesterday.
+- Daily/monthly columns include spend, impressions, link clicks, LPV, leads, registrations, StartTrial, purchases, Instagram follows, purchase revenue, CPM, CTR, CPC, cost-per-stage and CR between stages. Missing event types remain blank, not fabricated zeros.
+- In Reports, LPV-to-lead conversion is intentionally blank because instant lead forms do not involve a landing-page view. Their campaign types appear on the summary tab.
+- Campaign breakdowns on each direction summary tab. Funnel steps and conversions on direction tabs are spreadsheet formulas.
 
 Priority classification: THINK → GetBuzz → Reports → LOOQME Hub; all unrecognized campaigns remain `Unmapped` in raw data. Never silently discard them.
 
