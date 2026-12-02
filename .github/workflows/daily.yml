@@ -31,6 +31,11 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Run offline tests and syntax checks
+        run: |
+          python -m compileall -q src tests
+          python -m unittest discover -s tests -v
+
       - name: Synchronize Meta reporting
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
