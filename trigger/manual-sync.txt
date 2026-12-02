@@ -2,3 +2,5 @@ Requested manual first sync: 2026-12-02
 Scope: Meta Ads account 112735379517842
 History: 2026-11-01 through last completed calendar day
 Outputs: main summaries + four daily views + four monthly views + four creative views
+
+Retry with Google Sheets API enabled + daily/monthly breakdowns, 2026-12-02.
