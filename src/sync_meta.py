@@ -316,6 +316,15 @@ class Sheets:
                          output, "USER_ENTERED")
             LOG.info("Updated campaign breakdown %s (%s rows)", direction, len(output))
 
+    def write_periods(self, rows: list[dict], complete_through: date):
+        """Materialize daily and monthly views; sums always derive from raw ad-days."""
+        for direction in DIRECTION_SHEETS:
+            for granularity, suffix in (("day", "Дні"), ("month", "Місяці")):
+                data = build_period_rows(rows, direction, granularity, complete_through)
+                title = direction + " · " + suffix
+                self.rewrite(title, 7, 23, data, "USER_ENTERED")
+                LOG.info("Updated %s with %d periods", title, len(data))
+
     def write_creatives(self, rows: list[dict]):
         aggregates = summarise(rows, ("direction", "ad_id"), None)
         for direction in DIRECTION_SHEETS + ["ALL"]:
@@ -352,6 +361,86 @@ class Sheets:
                          15 if direction == "ALL" else 21, output,
                          "USER_ENTERED")
             LOG.info("Updated creatives %s (%s rows)", title, len(output))
+
+def build_period_rows(rows: list[dict], direction: str,
+                      granularity: str, through: date) -> list[list]:
+    """Aggregate ad-level facts by day/month, preserving missing conversion signals."""
+    if granularity not in ("day", "month"):
+        raise ValueError("granularity must be day or month")
+    selected = [x for x in rows if x.get("direction") == direction
+                and START_DATE.isoformat() <= x.get("date", "") <= through.isoformat()]
+    if not selected:
+        # No matching campaigns: unknown / unmapped is not silently reported as zero.
+        return []
+
+    fields = ("spend", "impressions", "link_clicks", "lpv", "leads",
+              "registrations", "trial_starts", "purchases",
+              "instagram_follows", "purchase_value")
+    buckets = {}
+    for item in selected:
+        period = item["date"] if granularity == "day" else item["date"][:7]
+        if period not in buckets:
+            buckets[period] = {name: None for name in fields}
+        values = buckets[period]
+        for name in fields:
+            value = item.get(name)
+            if value is not None and value != "":
+                values[name] = (values[name] or 0) + numeric(value)
+
+    if granularity == "day":
+        periods = []
+        cursor = START_DATE
+        while cursor <= through:
+            periods.append(cursor.isoformat())
+            cursor += timedelta(days=1)
+    else:
+        periods = []
+        y, m = START_DATE.year, START_DATE.month
+        while (y, m) <= (through.year, through.month):
+            periods.append(f"{y:04d}-{m:02d}")
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    output = []
+    for period in reversed(periods):
+        val = buckets.get(period)
+        if val is None:
+            # Known direction, but no delivery in this calendar bucket.
+            val = {name: (0 if name in (
+                "spend", "impressions", "link_clicks", "lpv",
+                "leads", "purchases") else None) for name in fields}
+        (spend, imps, clicks, lpv, leads, regs, trials, purchases,
+         follows, revenue) = (val[k] for k in fields)
+
+        def count_or_blank(v):
+            return "" if v is None else int(v)
+
+        output.append([
+            period,
+            round(spend or 0, 2),
+            int(imps or 0),
+            int(clicks or 0),
+            int(lpv or 0),
+            int(leads or 0),
+            count_or_blank(regs),
+            count_or_blank(trials),
+            int(purchases or 0),
+            count_or_blank(follows),
+            round(revenue, 2) if revenue is not None else "",
+            safe_div(1000 * (spend or 0), imps),
+            safe_div(clicks, imps),
+            safe_div(spend, clicks),
+            safe_div(spend, leads),
+            safe_div(spend, regs),
+            safe_div(spend, trials),
+            safe_div(spend, follows),
+            safe_div(lpv, clicks),
+            "" if direction == "Reports" else safe_div(leads, lpv),
+            safe_div(regs, lpv),
+            safe_div(trials, regs),
+            safe_div(purchases, trials),
+        ])
+    return output
+
 
 def safe_div(n, d):
     if n is None or d is None or not d:
@@ -409,18 +498,19 @@ def merge_rows(existing: list[dict], current: list[dict], start: date) -> list[d
 
 def run():
     today = datetime.now(KIEV).date()
-    if today < START_DATE:
-        raise RuntimeError("Today precedes dashboard historical start date")
+    complete_through = today - timedelta(days=1)
+    if complete_through < START_DATE:
+        raise RuntimeError("No completed day yet since dashboard start")
     sheets = Sheets()
     old = sheets.current()
     latest = max((date.fromisoformat(x["date"]) for x in old), default=None)
     # First run: backfill entire history since 2026-11-01.
     # Subsequent runs: redo last 35 days to accommodate attribution adjustments.
     start = START_DATE if latest is None else max(
-        START_DATE, min(today - timedelta(days=LOOKBACK_DAYS - 1),
+        START_DATE, min(complete_through - timedelta(days=LOOKBACK_DAYS - 1),
                         latest - timedelta(days=2))
     )
-    LOG.info("Meta account %s, sync %s .. %s", ACCOUNT_ID, start, today)
+    LOG.info("Meta account %s, sync %s .. %s (completed days)", ACCOUNT_ID, start, complete_through)
     meta = Meta()
     currency = meta.account_currency()
     if currency != EXPECTED_CURRENCY:
@@ -429,7 +519,7 @@ def run():
             "Fix reporting currency/labels before syncing." %
             (currency, EXPECTED_CURRENCY)
         )
-    fresh = meta.insights(start, today, currency)
+    fresh = meta.insights(start, complete_through, currency)
     if not fresh:
         LOG.warning("Meta returned zero daily rows; original sheet left unchanged")
         return
@@ -466,6 +556,7 @@ def run():
     sheets.write_raw(merged)
     sheets.write_campaigns(merged)
     sheets.write_creatives(merged)
+    sheets.write_periods(merged, complete_through)
     updated_at = datetime.now(KIEV).strftime("%d.%m.%Y %H:%M")
     sheets.worksheet("Огляд").update(
         range_name="A20",
